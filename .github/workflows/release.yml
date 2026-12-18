@@ -3,14 +3,14 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["README.md", "README.cs.md", "CHANGELOG.md", "tests/**", "docs/**"]
+    paths-ignore: ["README.md", "README.cs.md", "CHANGELOG.md", "docs/**"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: for t in tests/test_*.py; do python3 "$t"; done
+      - name: Testy
+        run: |
+          set -e
+          for t in tests/test_*.py; do echo "== $t"; python3 "$t"; done
 
   version:
     runs-on: ubuntu-latest
@@ -67,8 +70,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: arch, path: "dist/*.pkg.tar.zst" }
 
+  # Vydání se vytvoří jen z tagu vX.Y.Z nebo ručním spuštěním. DEB se publikuje i když RPM/Arch selže.
   release:
     needs: [version, deb, rpm, arch]
+    if: ${{ !cancelled() && needs.deb.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

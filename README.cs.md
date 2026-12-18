@@ -39,7 +39,7 @@
 ## Balíčky
     ./build.sh          # dist/*.tar.gz, *.deb, *.rpm, *.pkg.tar.zst (podle dostupných nástrojů)
     sudo ./install.sh
-    ./"nahraj na git.sh" release   # push + tag vX.Y.Z → GitHub Actions sestaví DEB, RPM a Arch/Manjaro
+    ./vydat.sh   # push + tag vX.Y.Z → GitHub Actions sestaví DEB, RPM a Arch/Manjaro
 
 Instalace: Debian/Ubuntu `sudo apt install ./cistic_*.deb`, Fedora `sudo dnf install ./cistic-*.rpm`, Arch/Manjaro `sudo pacman -U cistic-*.pkg.tar.zst`.
 

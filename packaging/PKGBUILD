@@ -1,0 +1,19 @@
+# Maintainer: Marek Chromý <marekchromy@seznam.cz>
+pkgname=cistic
+pkgver=1.5.0
+pkgrel=1
+pkgdesc="Čistič – úklid počítače a hledač duplicitních souborů"
+arch=('any')
+url="https://github.com/krovak1/cistic"
+license=('GPL-3.0-or-later')
+depends=('python' 'python-pyqt6' 'qt6-svg' 'polkit')
+optdepends=('libnotify: oznámení plánovaného čištění')
+conflicts=('dvojnik')
+replaces=('dvojnik')
+source=("cistic-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/cistic-$pkgver"
+  bash packaging/install-files.sh "$pkgdir"
+}

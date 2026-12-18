@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=Čistič
+GenericName=System Cleaner & Duplicate Finder
+GenericName[cs]=Čistič a hledač duplicit
+Comment=Find and remove duplicate files by name, size, date and content
+Comment[cs]=Najde a odstraní duplicitní soubory podle názvu, velikosti, data a obsahu
+Exec=cistic %F
+Icon=cistic
+Terminal=false
+StartupNotify=true
+Categories=System;Utility;FileTools;
+Actions=Analyze;Clean;
+Keywords=cleaner;ccleaner;cache;junk;clean;duplicate;duplicates;dedupe;files;cleanup;duplicity;soubory;
+Keywords[cs]=duplicity;duplicitní;soubory;úklid;
+StartupWMClass=cistic
+
+[Desktop Action Analyze]
+Name=Analyze
+Name[cs]=Analyzovat
+Exec=cistic
+
+[Desktop Action Clean]
+Name=Clean safely now
+Name[cs]=Vyčistit bezpečně hned
+Exec=cistic --clean --yes

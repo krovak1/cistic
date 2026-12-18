@@ -20,7 +20,10 @@ def test_all():
     mk(d, "x/a.txt", b"different")            # stejný název
     mk(d, "big1.bin", os.urandom(300000) + b"A" * 10)
     mk(d, "big2.bin", open(os.path.join(d, "big1.bin"), "rb").read()[:-1] + b"B")
-    os.link(os.path.join(d, "a.txt"), os.path.join(d, "hard.txt"))
+    mk(d, "solo.txt", b"unique-content")
+    os.link(os.path.join(d, "solo.txt"), os.path.join(d, "solo_link.txt"))   # hardlink = jedna fyzická kopie
+    names = [f.name for f in core.collect(core.Options([d]))]
+    assert sum(n.startswith("solo") for n in names) == 1, names     # hardlinky se nepočítají dvakrát
     o = core.Options([d])
     g, n = core.find_duplicates(o)
     assert len(g) == 1 and len(g[0].files) == 2, g

@@ -35,6 +35,9 @@ gtk-update-icon-cache -q %{_datadir}/icons/hicolor 2>/dev/null || :
 update-desktop-database -q 2>/dev/null || :
 
 %changelog
+* Sat Dec 19 2026 Marek Chromý <marekchromy@seznam.cz> - 1.6.1-1
+- Oprava názvu aplikace v instalátoru pro Windows
+
 * Sat Dec 19 2026 Marek Chromý <marekchromy@seznam.cz> - 1.6.0-1
 - Verze pro Windows
 - Opravy: pád stránky Disk po skenování, chyba KeyError při --analyze, oříznuté tlačítko Vyčistit

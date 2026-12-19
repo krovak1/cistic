@@ -19,6 +19,6 @@ echo OK dist\Cistic-%VER%-portable.zip
 set NSIS=
 for %%p in ("%ProgramFiles(x86)%\NSIS\makensis.exe" "%ProgramFiles%\NSIS\makensis.exe") do if exist %%p set NSIS=%%p
 if not defined NSIS ( echo NSIS neni nainstalovany - instalator se nesestavil ^(winget install NSIS.NSIS^). & exit /b 0 )
-%NSIS% /V2 /DVER=%VER% "/DSRC=%CD%\dist\Cistic" "/DOUT=%CD%\dist\Cistic-%VER%-setup.exe" packaging\windows\cistic.nsi || exit /b 1
+%NSIS% /V2 /INPUTCHARSET UTF8 /DVER=%VER% "/DSRC=%CD%\dist\Cistic" "/DOUT=%CD%\dist\Cistic-%VER%-setup.exe" packaging\windows\cistic.nsi || exit /b 1
 echo OK dist\Cistic-%VER%-setup.exe
 endlocal

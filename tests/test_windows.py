@@ -74,6 +74,12 @@ def test_task_xml():
         assert r.find(f".//{ns}Command").text == r"C:\A & B\Cistic.exe" and r.find(f".//{ns}RunLevel").text == "LeastPrivilege"
 
 
+def test_installer_encoding():
+    """Bez BOM by NSIS na Windows rozbil češtinu (Čistič → ÄŒistiÄ)."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "packaging", "windows", "cistic.nsi"), "rb") as f:
+        assert f.read(3) == b"\xef\xbb\xbf"
+
+
 # ---------- jen Windows ----------
 def win_clean():
     from cistic_app import cleaner, cleaner_win

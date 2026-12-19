@@ -1,3 +1,4 @@
+﻿; Soubor musí zůstat v UTF-8 s BOM – bez něj NSIS na Windows čte text jako windows-1252 a z „Čistič“ je „ÄŒistiÄ“.
 ; Instalátor Čističe pro Windows (64bit).  makensis -DVER=1.6.0 -DSRC=<složka s Cistic.exe> -DOUT=<soubor.exe> cistic.nsi
 Unicode true
 SetCompressor /SOLID lzma
@@ -55,6 +56,12 @@ Function RunApp
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\Cistic.exe"'
 FunctionEnd
 
+; Verze 1.6.0 sestavená na Windows vytvořila zástupce s rozbitým názvem.
+!macro REMOVE_BROKEN_LINKS
+  Delete "$SMPROGRAMS\ÄŒisti*.lnk"
+  Delete "$DESKTOP\ÄŒisti*.lnk"
+!macroend
+
 !macro CLOSEAPP
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM Cistic.exe'
   Pop $0
@@ -65,6 +72,7 @@ Section "$(S_APP)" SEC_APP
   SectionIn RO
   SetShellVarContext all
   !insertmacro CLOSEAPP
+  !insertmacro REMOVE_BROKEN_LINKS
   RMDir /r "$INSTDIR\_internal"
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
@@ -92,6 +100,7 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext all
   !insertmacro CLOSEAPP
+  !insertmacro REMOVE_BROKEN_LINKS
   nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /F /TN "Cistic - planovane cisteni"'
   Pop $0
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Cistic"

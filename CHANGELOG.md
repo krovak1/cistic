@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.1
+- Windows: oprava názvu „ÄŒistiÄ“ v instalátoru, nabídce Start a na ploše; rozbité zástupce z 1.6.0 instalátor odstraní
+
 ## 1.6.0
 - **Verze pro Windows 10/11:** instalátor a portable ZIP, stejný vzhled i funkce jako na Linuxu
   - Úklid: koš, dočasné soubory, miniatury, prohlížeče, aplikace, vývoj, hry; systémové položky (Windows Update, výpisy paměti, DISM…) přes UAC

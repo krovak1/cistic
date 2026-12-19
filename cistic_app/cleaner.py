@@ -1,57 +1,25 @@
-"""Čistič: dočasné soubory, cache prohlížečů a aplikací, koš, logy. Bez závislosti na Qt."""
+"""Čistič: dočasné soubory, cache prohlížečů a aplikací, koš, logy. Bez závislosti na Qt.
+Položky pro Linux jsou tady, položky pro Windows v cleaner_win.py."""
 import glob
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
 
-from . import store
+from . import store, winutil
+from .cleaner_base import (DAY, G_APP, G_CUSTOM, G_DEV, G_GAMES, G_ROOT, G_SYS, G_WEB, GROUPS,  # noqa: F401
+                           Analysis, Item, group_title)
 from .i18n import tr as _
+from .winutil import WIN
 
 HOME = os.path.expanduser("~")
 CACHE = os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
 CONFIG = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
 DATA = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
-UID = os.getuid()
-DAY = 86400
-
-G_SYS, G_WEB, G_APP, G_DEV, G_GAMES, G_CUSTOM, G_ROOT = "sys", "web", "app", "dev", "games", "custom", "root"
-
-
-def group_title(g):
-    return {G_SYS: _("Systém"), G_WEB: _("Prohlížeče"), G_APP: _("Aplikace"), G_DEV: _("Vývoj"), G_GAMES: _("Hry a multimédia"),
-            G_CUSTOM: _("Vlastní pravidla"), G_ROOT: _("Systém (vyžaduje heslo)")}[g]
-
-
-GROUPS = [G_SYS, G_WEB, G_APP, G_DEV, G_GAMES, G_CUSTOM, G_ROOT]
-
-
-@dataclass
-class Item:
-    id: str
-    group: str
-    title: str
-    desc: str
-    targets: list = field(default_factory=list)   # (glob, režim): contents | self | tmp
-    default: bool = True
-    apps: tuple = ()                               # procesy, které položku blokují
-    root_cmd: str = ""                             # pevný příkaz spouštěný přes pkexec
-    root_globs: list = field(default_factory=list)
-    min_age_days: int = 0
-    slow: bool = False                             # drahá analýza – jen když je položka označená
-
-
-@dataclass
-class Analysis:
-    size: int = 0
-    files: int = 0
-    roots: list = field(default_factory=list)
-    blocked: str = ""
-
-
+UID = os.getuid() if not WIN else 0
 def _items():
     L = []
     a = L.append
@@ -235,15 +203,20 @@ def _items():
 
 
 def items():
+    if WIN:
+        from . import cleaner_win
+        return cleaner_win.items(tmp_days())
     return _items()
 
 
 def safe_items(all_items=None):
     """Položky pro jednoduchý režim a plánované čištění: výchozí, bez hesla a bez vlastních pravidel."""
-    return [i for i in (all_items or _items()) if i.default and not i.root_cmd and i.group != G_CUSTOM]
+    return [i for i in (all_items or items()) if i.default and not i.root_cmd and i.group != G_CUSTOM]
 
 
 def running_processes():
+    if WIN:
+        return winutil.processes()
     names = set()
     for p in glob.glob("/proc/[0-9]*/comm"):
         try:
@@ -260,7 +233,7 @@ def size_of(path):
         st = os.lstat(path)
     except OSError:
         return 0, 0
-    if not os.path.isdir(path) or os.path.islink(path):
+    if not os.path.isdir(path) or winutil.is_link(path):
         return st.st_size, 1
     total = cnt = 0
     stack = [path]
@@ -270,6 +243,8 @@ def size_of(path):
             with os.scandir(d) as it:
                 for e in it:
                     try:
+                        if WIN and e.is_junction():
+                            continue
                         if e.is_dir(follow_symlinks=False):
                             stack.append(e.path)
                         else:
@@ -282,7 +257,15 @@ def size_of(path):
     return total, cnt
 
 
-def _allowed(path):
+def _allowed(path, admin=False):
+    """Pojistka: maže se jen uvnitř povolených složek (po rozbalení odkazů), nikdy samotná složka."""
+    if WIN:
+        from . import cleaner_win
+        p = winutil.norm(os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path)))
+        for r in cleaner_win.real_roots(admin):
+            if p.startswith(r + os.sep) or (admin and p == r and p.endswith(".dmp")):
+                return True
+        return False
     p = os.path.realpath(os.path.dirname(path)) if os.path.islink(path) else os.path.realpath(path)
     return any(p == r or p.startswith(r + os.sep) for r in (os.path.realpath(HOME), "/tmp", "/var/tmp"))
 
@@ -314,18 +297,25 @@ def _tmp_children(base):
     return out
 
 
-def resolve(item):
+def resolve(item, admin=False, days=None):
     out = []
     cutoff = time.time() - item.min_age_days * DAY if item.min_age_days else None
     for pat, mode in item.targets:
+        if mode == "tmp" and WIN:
+            from . import cleaner_win
+            out += [(p, "tmp") for p in cleaner_win.tmp_children(pat, days or tmp_days())]
+            continue
         if mode == "tmp":
             out += [(p, "self") for p in _tmp_children(pat)]
             continue
         for m in glob.glob(pat, recursive="**" in pat):
+            if WIN and "**" in pat and any(x in winutil.norm(m)[len(HOME):].split(os.sep) for x in
+                                           ("appdata", "node_modules", ".git", "venv", ".venv")):
+                continue
             if "**" in pat and ("/." in m[len(HOME):] or "/node_modules/" in m or "/.git/" in m or "/venv" in m):
                 continue
             if mode == "contents":
-                if os.path.isdir(m) and not os.path.islink(m):
+                if os.path.isdir(m) and not winutil.is_link(m):
                     try:
                         for n in os.listdir(m):
                             cp = os.path.join(m, n)
@@ -340,17 +330,28 @@ def resolve(item):
                         pass
             else:
                 out.append((m, "self"))
-    excl = [os.path.realpath(os.path.expanduser(x)) for x in (store.get("exclude_paths") or [])]
+    excl = [os.path.normcase(os.path.realpath(os.path.expanduser(x))) for x in (store.get("exclude_paths") or [])]
     if excl:
         def blocked(p):
-            rp = os.path.realpath(p)
+            rp = os.path.normcase(os.path.realpath(p))
             return any(rp == e or rp.startswith(e + os.sep) or e.startswith(rp + os.sep) for e in excl)
         out = [(p, m) for p, m in out if not blocked(p)]
-    return [(p, m) for p, m in out if _allowed(p)]
+    return [(p, m) for p, m in out if _allowed(p, admin)]
 
 
 def analyze_item(item, running=None):
     an = Analysis()
+    if item.special == "recyclebin":
+        an.size, an.files = winutil.recycle_bin_info()
+        return an
+    if WIN and item.root_cmd:
+        from . import cleaner_win
+        for p, _m in resolve(item, admin=True):
+            s, c = size_of(p)
+            an.size += s
+            an.files += c
+        an.unknown = not an.size and cleaner_win.unreadable(item)
+        return an
     if item.root_cmd:
         for pat in item.root_globs:
             for m in glob.glob(pat):
@@ -407,12 +408,113 @@ def _remove(path):
         os.remove(path)
 
 
+class Errors(list):
+    """Chyby při čištění; skipped = soubory přeskočené proto, že je používá jiný program."""
+    skipped = 0
+
+
+def remove_tree(path, errs=None):
+    """Windows: smaže soubor nebo složku po jednom souboru, používané soubory přeskočí, odkazy nenásleduje.
+    Vrací (uvolněno_B, smazáno)."""
+    errs = Errors() if errs is None else errs
+    freed = removed = 0
+
+    def fail(p, e):
+        if getattr(e, "winerror", None) in winutil.LOCKED + (5, 145):
+            errs.skipped += getattr(e, "winerror", None) != 145       # 145 = složka není prázdná
+        else:
+            errs.append(f"{p}: {e.strerror or e}")
+
+    def rm(p, fn):
+        try:
+            fn(p)
+        except PermissionError as e:
+            if getattr(e, "winerror", None) != 5:
+                raise
+            os.chmod(p, stat.S_IWRITE)                                # soubor jen pro čtení
+            fn(p)
+
+    try:
+        st = os.lstat(path)
+        if not os.path.isdir(path) or winutil.is_link(path):
+            rm(path, os.remove)
+            return (0 if winutil.is_link(path) else st.st_size), 1
+        with os.scandir(path) as it:
+            children = [e.path for e in it]
+        for c in children:
+            f, n = remove_tree(c, errs)
+            freed += f
+            removed += n
+        rm(path, os.rmdir)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        fail(path, e)
+    return freed, removed
+
+
+def remove_tmp(path, errs):
+    """Windows: smaže položku z dočasné složky jen tehdy, když v ní žádný program nemá otevřený soubor
+    (takovou složku nejde přejmenovat) – aby běžící instalátor nepřišel o část svých souborů."""
+    if not os.path.lexists(path):
+        return 0, 0
+    mine = path + ".cistic-tmp"
+    try:
+        os.rename(path, mine)
+    except OSError:
+        errs.skipped += 1
+        return 0, 0
+    return remove_tree(mine, errs)
+
+
+def _clean_win(selected, analyses, progress=None):
+    from . import cleaner_win
+    freed = removed = 0
+    errs, admin = Errors(), []
+    for i, it in enumerate(selected):
+        if progress:
+            progress(it.title, i, len(selected))
+        an = analyses.get(it.id)
+        if it.root_cmd:
+            admin.append(it)
+        elif not an or an.blocked:
+            continue
+        elif it.special == "recyclebin":
+            if an.files:
+                try:
+                    size, cnt = winutil.recycle_bin_info()
+                    winutil.empty_recycle_bin()
+                    freed += size
+                    removed += cnt
+                except OSError as e:
+                    errs.append(f"{it.title}: {e.strerror or e}")
+        else:
+            for p, mode in an.roots:
+                if not _allowed(p):
+                    continue
+                f, n = (remove_tmp if mode == "tmp" else remove_tree)(p, errs)
+                freed += f
+                removed += n
+    if admin:
+        if progress:
+            progress(_("Čekám na potvrzení správce…"), 0, 0)
+        try:
+            freed += cleaner_win.clean_admin(admin, tmp_days())
+        except winutil.ElevationCancelled:
+            errs.append(_("Ověření správce zrušeno nebo selhalo."))
+        except OSError as e:
+            errs.append(str(e))
+    return freed, removed, errs
+
+
 def has_pkexec():
     return shutil.which("pkexec") is not None
 
 
 def clean(selected, analyses, progress=None):
     """Vrací (uvolněno_B, počet_smazaných, chyby)."""
+    if WIN:
+        return _clean_win(selected, analyses, progress)
     freed = removed = 0
     errs = []
     root_items = []

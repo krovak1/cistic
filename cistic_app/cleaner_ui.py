@@ -13,6 +13,7 @@ from . import cleaner, core, store
 from .config import APP_NAME
 from .i18n import tr as _
 from .theme import T, icon
+from .winutil import WIN
 from .workers import Task
 
 
@@ -33,6 +34,7 @@ class CleanerPage(QWidget):
         self.items = cleaner.items()
         self.by_id = {i.id: i for i in self.items}
         self.an = {}
+        self.skipped = 0
         self.checked = {i.id: i.default for i in self.items}
         self.task = None
         self.bfu = bool(store.get("bfu"))
@@ -203,6 +205,9 @@ class CleanerPage(QWidget):
                 if blocked:
                     n.setText(1, _("zavřete {app}").format(app=a.blocked))
                     n.setFlags(n.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+                elif a and a.unknown:
+                    n.setText(1, _("neznámá"))
+                    n.setToolTip(1, _("Velikost lze zjistit jen s právy správce."))
                 elif a:
                     n.setText(1, core.human(a.size) if a.size else "–")
                 else:
@@ -210,7 +215,7 @@ class CleanerPage(QWidget):
                 btn = QPushButton(_("Vyčistit"))
                 btn.setObjectName("Ghost")
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                btn.setEnabled(bool(a and a.size and not blocked))
+                btn.setEnabled(bool(a and (a.size or a.unknown) and not blocked))
                 btn.clicked.connect(lambda _c=False, iid=it.id: self.clean_one(iid))
                 self.tree.setItemWidget(n, 2, btn)
             top.setExpanded(True)
@@ -234,7 +239,7 @@ class CleanerPage(QWidget):
                 it = self.by_id.get(iid)
                 a = self.an.get(iid)
                 hit = not t or t in ch.text(0).lower() or bool(it and t in it.desc.lower())
-                if he and a and a.size == 0 and not a.blocked:
+                if he and a and a.size == 0 and not a.blocked and not a.unknown:
                     hit = False
                 if ch.isHidden() == hit:
                     ch.setHidden(not hit)
@@ -295,12 +300,13 @@ class CleanerPage(QWidget):
         if not self.an:
             return
         t = self.total()
+        unknown = any(i.id in self.an and self.an[i.id].unknown for i in self.selected())
         self.big.setText(core.human(t))
-        if t > 0:
+        if t > 0 or unknown:
             self.sub.setText(_("lze bezpečně uvolnit") if self.bfu else _("lze uvolnit z označených položek"))
         else:
             self.sub.setText(_("Počítač je v pořádku – není co čistit."))
-        self.b_clean.setEnabled(t > 0 and not self.busy())
+        self.b_clean.setEnabled((t > 0 or unknown) and not self.busy())
         if self.bfu:
             rows = []
             its = sorted(self.selected(), key=lambda i: -(self.an[i.id].size if i.id in self.an else 0))
@@ -367,14 +373,16 @@ class CleanerPage(QWidget):
         names = "\n".join("• " + i.title for i in sel[:14]) + ("\n…" if len(sel) > 14 else "")
         msg = _("Vyčistit {n} položek a uvolnit {s}?").format(n=len(sel), s=core.human(size)) + "\n\n" + names
         if any(i.root_cmd for i in sel):
-            msg += "\n\n" + _("Systémové položky vyžadují zadání hesla správce.")
+            msg += "\n\n" + (_("Windows se u systémových položek zeptají na povolení správce.") if WIN
+                             else _("Systémové položky vyžadují zadání hesla správce."))
         if any("cookies" in i.id for i in sel):
             msg += "\n" + _("Smazáním cookies se odhlásíte z webů.")
         msg += "\n\n" + _("Smazané soubory nepůjde vrátit.")
         return QMessageBox.question(self, APP_NAME, msg) == QMessageBox.StandardButton.Yes
 
     def clean_selected(self):
-        sel = [i for i in self.selected() if i.id in self.an and not self.an[i.id].blocked and self.an[i.id].size > 0]
+        sel = [i for i in self.selected() if i.id in self.an and not self.an[i.id].blocked
+               and (self.an[i.id].size > 0 or self.an[i.id].unknown)]
         if sel and self._confirm(sel):
             self._start_clean(sel)
 
@@ -395,6 +403,7 @@ class CleanerPage(QWidget):
             self.status.setText(_("Chyba: {e}").format(e=res))
             return
         freed, n, errs = res
+        self.skipped = getattr(errs, "skipped", 0)
         if freed or n:
             store.add_history("clean", freed, n, self._titles)
         if errs:

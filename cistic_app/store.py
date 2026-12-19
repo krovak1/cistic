@@ -1,7 +1,10 @@
-"""Nastavení a historie (JSON v ~/.config/cistic a ~/.local/share/cistic). Bez Qt."""
+"""Nastavení a historie (JSON v ~/.config/cistic a ~/.local/share/cistic,
+na Windows %APPDATA%\\Cistic a %LOCALAPPDATA%\\Cistic). Bez Qt."""
 import json
 import os
 import time
+
+from .winutil import WIN
 
 DEFAULTS = {
     "lang": "auto", "theme": "dark", "bfu": True, "tray": False, "close_to_tray": False,
@@ -13,15 +16,21 @@ DEFAULTS = {
 
 
 def conf_dir():
+    if WIN:
+        return os.path.join(os.environ.get("APPDATA") or os.path.expanduser(r"~\AppData\Roaming"), "Cistic")
     return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "cistic")
 
 
 def data_dir():
+    if WIN:
+        return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"), "Cistic")
     return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "cistic")
 
 
 def migrate():
     """Přenese nastavení a historii ze starého názvu (cistic) do nového (cistic)."""
+    if WIN:
+        return
     import shutil
     for new in (conf_dir(), data_dir()):
         old = os.path.join(os.path.dirname(new), "dvojnik")

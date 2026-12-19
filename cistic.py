@@ -5,7 +5,9 @@
   cistic --cli SLOŽKA ...      výpis duplicit v terminálu (bez PyQt6)
   cistic --analyze             co lze vyčistit (bez PyQt6)
   cistic --clean --yes         vyčistí bezpečné uživatelské položky (bez PyQt6)
-  cistic --scheduled           tichý běh pro systemd timer (čištění + oznámení)
+  cistic --scheduled           tichý běh pro systemd timer / Plánovač úloh (čištění + oznámení)
+
+Na Windows je pro terminál určený cistic-cli.exe, okno otevírá Cistic.exe.
 """
 import argparse
 import os
@@ -46,6 +48,8 @@ def clean_cli(run):
     an = cleaner.analyze(its)
     total = 0
     for i in its:
+        if i.id not in an:          # pomalé položky se bez výběru neanalyzují
+            continue
         a = an[i.id]
         note = f"  (zavřete {a.blocked})" if a.blocked else ""
         if a.size or a.blocked:
@@ -58,6 +62,8 @@ def clean_cli(run):
         if freed or n:
             store.add_history("clean", freed, n, ", ".join(i.title for i in its)[:300], "cli")
         print(f"Uvolněno {core.human(freed)}, smazáno {n} souborů.")
+        if getattr(errs, "skipped", 0):
+            print(f"Přeskočeno {errs.skipped} souborů, které právě používá jiný program.")
         for e in errs:
             print("chyba:", e, file=sys.stderr)
 
@@ -72,11 +78,47 @@ def scheduled():
         store.add_history("clean", freed, n, ", ".join(i.title for i in its)[:300], "scheduled")
     msg = _("Hotovo: uvolněno {s}, smazáno {n} souborů.").format(s=core.human(freed), n=n)
     print(msg)
-    if shutil.which("notify-send"):
+    if os.name == "nt":
+        notify_windows(msg)
+    elif shutil.which("notify-send"):
         subprocess.run(["notify-send", "-i", "cistic", "Čistič", msg], check=False)
 
 
+def notify_windows(msg):
+    """Krátké oznámení přes dočasnou ikonu v oznamovací oblasti."""
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
+    from cistic_app import theme, winutil
+    winutil.set_app_id()
+    app = QApplication(sys.argv[:1])
+    if not QSystemTrayIcon.isSystemTrayAvailable():
+        return
+    tray = QSystemTrayIcon(theme.app_icon())
+    tray.setToolTip("Čistič")
+    tray.show()
+    tray.showMessage("Čistič", msg, theme.app_icon(), 8000)
+    QTimer.singleShot(9000, app.quit)
+    app.exec()
+    tray.hide()
+
+
+def elevated(a):
+    """Windows: pomocný proces spuštěný přes UAC. Přijímá jen známá ID, žádné cesty."""
+    from cistic_app import winutil
+    if not winutil.is_admin():
+        return 5
+    if a.elevated_clean:
+        from cistic_app import cleaner_win
+        return cleaner_win.elevated_clean(a.elevated_clean.split(","), max(1, a.tmp_days))
+    from cistic_app import sysmgr_win
+    return sysmgr_win.elevated_startup(*a.elevated_startup)
+
+
 def main():
+    if os.name == "nt":
+        for s in (sys.stdout, sys.stderr):
+            if s is not None:
+                s.reconfigure(encoding="utf-8" if s.isatty() else None, errors="replace")
     ap = argparse.ArgumentParser(prog="cistic", description="Čistič počítače a hledač duplicit")
     ap.add_argument("paths", nargs="*", help="složky")
     ap.add_argument("--cli", action="store_true", help="duplicity bez grafického rozhraní")
@@ -90,9 +132,15 @@ def main():
     ap.add_argument("--clean", action="store_true", help="vyčistí bezpečné položky (vyžaduje --yes)")
     ap.add_argument("--yes", action="store_true", help="potvrzení pro --clean")
     ap.add_argument("--minimized", action="store_true", help="spustit do systémové lišty")
-    ap.add_argument("--scheduled", action="store_true", help="běh pro systemd timer")
+    ap.add_argument("--scheduled", action="store_true", help="běh pro plánovač (systemd timer / Plánovač úloh)")
     ap.add_argument("--version", action="version", version=VERSION)
+    if os.name == "nt":
+        ap.add_argument("--elevated-clean", help=argparse.SUPPRESS)
+        ap.add_argument("--elevated-startup", nargs=3, help=argparse.SUPPRESS)
+        ap.add_argument("--tmp-days", type=int, default=2, help=argparse.SUPPRESS)
     a = ap.parse_args()
+    if os.name == "nt" and (a.elevated_clean or a.elevated_startup):
+        sys.exit(elevated(a))
     _lang()
     if a.scheduled:
         return scheduled()

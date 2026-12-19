@@ -3,7 +3,7 @@ import os
 import sys
 import time
 
-from PyQt6.QtCore import Qt, QUrl, QSize, QTimer
+from PyQt6.QtCore import Qt, QUrl, QSize, QTimer, QTranslator, QLibraryInfo
 from PyQt6.QtGui import (QDesktopServices, QAction, QGuiApplication, QIcon, QPixmap, QImageReader,
                          QBrush, QColor, QShortcut, QKeySequence)
 from PyQt6.QtWidgets import (
@@ -21,6 +21,7 @@ from .i18n import tr as _
 from .settings_ui import SettingsPage, HistoryPage
 from .theme import T, icon
 from .tools_ui import ToolsPage
+from .winutil import WIN
 from .workers import Task
 
 UNITS = {"B": 1, "kB": 1000, "MB": 1000 ** 2, "GB": 1000 ** 3}
@@ -102,6 +103,8 @@ class ScanPage(QWidget):
         fl = QVBoxLayout()
         fl.setContentsMargins(18, 16, 18, 16)
         fl.addWidget(label(_("Kde hledat"), "H2"))
+        if WIN:
+            fl.addWidget(label(_("Složky Windows a Program Files a soubory uložené jen na OneDrivu se přeskakují."), "Muted", True))
         self.folders = QListWidget()
         self.folders.setFixedHeight(100)
         self.folders.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -259,6 +262,7 @@ class ScanPage(QWidget):
 
     def add_to(self, lst, protected=False):
         d = QFileDialog.getExistingDirectory(self, _("Vyberte složku"), os.path.expanduser("~"))
+        d = os.path.normpath(d) if d else ""
         if d and d not in self.paths(lst):
             lst.addItem(d)
             if protected:
@@ -748,12 +752,14 @@ class AboutPage(QWidget):
         head.addStretch()
         v.addLayout(head)
         feats = (
+            _("Úklid: koš, dočasné soubory, miniatury, cache prohlížečů a aplikací, zbytky aktualizací Windows") if WIN else
             _("Úklid: koš, dočasné soubory, miniatury, cache prohlížečů a aplikací, logy, cache balíčků"),
             _("Jednoduchý režim jedním klikem a pokročilý režim s výběrem položek"),
             _("Mapa disku a největší soubory"),
             _("Duplicity podle názvu, velikosti, data i obsahu; podobné obrázky; chráněné složky; náhled"),
             _("Správce spouštění a odinstalace aplikací"),
             _("Plánované čištění na pozadí a historie"),
+            _("Systémové položky se mažou jen po povolení správce, běžící prohlížeč se přeskočí") if WIN else
             _("Systémové položky se mažou přes pkexec, běžící prohlížeč se přeskočí"),
         )
         l = QVBoxLayout()
@@ -884,7 +890,9 @@ class MainWindow(QMainWindow):
         self.apply_tray()
         self.toast = Toast(root)
         self.cleaner.cleaned.connect(lambda freed: self.toast.show_text(
-            "✓  " + _("Hotovo – uvolněno {s}.").format(s=core.human(freed))))
+            "✓  " + _("Hotovo – uvolněno {s}.").format(s=core.human(freed)) + (
+                "\n" + _("Přeskočeno {n} souborů, které právě používá jiný program.").format(n=self.cleaner.skipped)
+                if self.cleaner.skipped else "")))
         for i in range(len(self.nav)):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self).activated.connect(lambda k=i: self.go(k))
         QShortcut(QKeySequence("F5"), self).activated.connect(self.run_current)
@@ -935,6 +943,9 @@ class MainWindow(QMainWindow):
         theme.set_theme(k)
         QApplication.instance().setStyleSheet(theme.stylesheet())
         self.refresh_icons()
+        if WIN:
+            from . import winutil
+            winutil.dark_titlebar(self.winId(), k == "dark")
 
     # --- hledání duplicit
     def start_scan(self, opts):
@@ -1032,13 +1043,36 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 
+def report_crash(tp, val, tb):
+    """Neošetřená chyba v obsluze okna by jinak PyQt6 celou aplikaci ukončila."""
+    import traceback
+    text = "".join(traceback.format_exception(tp, val, tb))
+    if sys.stderr is not None:
+        print(text, file=sys.stderr)
+    try:
+        os.makedirs(store.data_dir(), exist_ok=True)
+        with open(os.path.join(store.data_dir(), "error.log"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + VERSION + "\n" + text + "\n")
+    except OSError:
+        pass
+    if QApplication.activeModalWidget() is None:
+        QMessageBox.critical(None, APP_NAME, _("Chyba: {e}").format(e=val))
+
+
 def main(folders=None, minimized=False):
+    sys.excepthook = report_crash
     store.migrate()
     cfg = store.load()
     i18n.set_language(i18n.detect(cfg["lang"]))
     core.set_units(cfg["units"] == "iec")
+    if WIN:
+        from . import winutil
+        winutil.set_app_id()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("cistic")
+    qt_tr = QTranslator(app)         # tlačítka Ano/Ne v dialozích podle jazyka aplikace
+    if qt_tr.load("qtbase_" + i18n.language(), QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(qt_tr)
     app.setDesktopFileName("cistic")
     w = MainWindow(folders)
     w.setWindowIcon(w.make_icon())

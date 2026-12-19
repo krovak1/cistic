@@ -97,3 +97,7 @@ def disable():
 def is_enabled():
     ok, out = _ctl("is-enabled", UNIT + ".timer")
     return ok and out.startswith("enabled")
+
+
+if os.name == "nt":
+    from .schedule_win import (autostart_enabled, disable, enable, is_enabled, set_autostart)  # noqa: E402,F401,F811

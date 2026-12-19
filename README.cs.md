@@ -1,6 +1,6 @@
 # Čistič
 
-Čistič počítače a hledač duplicit pro Linux (PyQt6). Vzhled sdílí se Strážcem (tmavý / světlý / Mušle). Čeština a angličtina podle systému.
+Čistič počítače a hledač duplicit pro Linux a Windows 10/11 (PyQt6). Vzhled sdílí se Strážcem (tmavý / světlý / Mušle). Čeština a angličtina podle systému.
 
 ## Čistič
 - **Jednoduchý režim:** po startu se sám analyzuje, velké číslo ukazuje, kolik jde bezpečně uvolnit, jedno tlačítko vyčistí.
@@ -29,6 +29,15 @@
 - **Plánované čištění:** uživatelský systemd timer (denně/týdně/měsíčně), oznámení přes notify-send.
 - **Historie** uvolněného místa, ikona v systémové liště.
 
+## Windows
+- **Instalátor** `Cistic-*-setup.exe` (pro všechny uživatele, vyžaduje správce), nebo **portable** `Cistic-*-portable.zip` (rozbalit a spustit `Cistic.exe`, bez instalace a bez práv správce).
+- Instalátor není podepsaný, SmartScreen proto může ukázat varování: Další informace → Přesto spustit.
+- Aplikace běží bez práv správce. Jen položky ze skupiny *Systém (vyžaduje správce)* maže oddělený proces po potvrzení UAC; přijímá pouze ID položek, ne cesty.
+- Maže se po jednotlivých souborech: co právě používá jiný program, se přeskočí. Spojovací body (junction) se nenásledují.
+- Terminál: `cistic-cli.exe --analyze`, `cistic-cli.exe --clean --yes`, `cistic-cli.exe --cli C:\Users\já\Downloads`
+- Nastavení: `%APPDATA%\Cistic`, historie a `error.log`: `%LOCALAPPDATA%\Cistic`
+- Sestavení: `build.bat` (Python 3.12+, pro instalátor NSIS)
+
 ## Spuštění
     python3 cistic.py                      # GUI
     python3 cistic.py --analyze            # co lze vyčistit (bez GUI)
@@ -39,7 +48,7 @@
 ## Balíčky
     ./build.sh          # dist/*.tar.gz, *.deb, *.rpm, *.pkg.tar.zst (podle dostupných nástrojů)
     sudo ./install.sh
-    ./vydat.sh   # push + tag vX.Y.Z → GitHub Actions sestaví DEB, RPM a Arch/Manjaro
+    ./vydat.sh   # push + tag vX.Y.Z → GitHub Actions sestaví DEB, RPM, Arch/Manjaro a Windows
 
 Instalace: Debian/Ubuntu `sudo apt install ./cistic_*.deb`, Fedora `sudo dnf install ./cistic-*.rpm`, Arch/Manjaro `sudo pacman -U cistic-*.pkg.tar.zst`.
 

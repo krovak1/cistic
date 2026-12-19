@@ -70,9 +70,35 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: arch, path: "dist/*.pkg.tar.zst" }
 
-  # Vydání se vytvoří jen z tagu vX.Y.Z nebo ručním spuštěním. DEB se publikuje i když RPM/Arch selže.
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install PyQt6 pyinstaller
+      - name: Testy
+        shell: bash
+        env: { PYTHONUTF8: "1" }
+        run: |
+          set -e
+          for t in tests/test_*.py; do echo "== $t"; python "$t"; done
+      - name: NSIS
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - shell: cmd
+        run: build.bat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+
+  # Vydání se vytvoří jen z tagu vX.Y.Z nebo ručním spuštěním. DEB se publikuje i když RPM/Arch/Windows selže.
   release:
-    needs: [version, deb, rpm, arch]
+    needs: [version, deb, rpm, arch, windows]
     if: ${{ !cancelled() && needs.deb.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     steps:

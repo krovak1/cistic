@@ -116,7 +116,7 @@ class DiskPage(QWidget):
         self.root = None
         self.cur = None
         self.task = None
-        self.nodes = {}
+        self.nodes = []
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 24, 28, 20)
         v.setSpacing(12)
@@ -179,7 +179,7 @@ class DiskPage(QWidget):
         fh.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         fh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.ftree.itemExpanded.connect(self.expand)
-        self.ftree.itemDoubleClicked.connect(lambda it, c: self.open_path(self.nodes.get(it)))
+        self.ftree.itemDoubleClicked.connect(lambda it, c: self.open_path(self._node(it)))
         self.tabs.addTab(self.ftree, _("Složky"))
         # největší soubory
         bp = QWidget()
@@ -218,7 +218,7 @@ class DiskPage(QWidget):
     def pick(self):
         d = QFileDialog.getExistingDirectory(self, _("Vyberte složku"), self.path_lbl.text() or os.path.expanduser("~"))
         if d:
-            self.path_lbl.setText(d)
+            self.path_lbl.setText(os.path.normpath(d))
 
     def scan(self):
         path = self.path_lbl.text()
@@ -268,20 +268,25 @@ class DiskPage(QWidget):
         it.setText(2, f"{node.size * 100 / total:.1f} %" if total else "")
         it.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         it.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.nodes[it] = node
+        it.setData(0, Qt.ItemDataRole.UserRole, len(self.nodes))     # položky stromu nejdou použít jako klíč slovníku
+        self.nodes.append(node)
         if node.is_dir and node.children:
             QTreeWidgetItem(it).setText(0, "…")
         return it
 
+    def _node(self, it):
+        i = it.data(0, Qt.ItemDataRole.UserRole)
+        return self.nodes[i] if i is not None else None
+
     def fill_folders(self):
         self.ftree.clear()
-        self.nodes = {}
+        self.nodes = []
         total = self.root.size
         for c in self.root.children:
             self._add(self.ftree, c, total)
 
     def expand(self, it):
-        node = self.nodes.get(it)
+        node = self._node(it)
         if not node or it.childCount() != 1 or it.child(0).text(0) != "…":
             return
         it.takeChild(0)

@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
 from . import core, store, sysmgr
 from .i18n import tr as _
 from .theme import icon
+from .winutil import WIN
 from .workers import Task
 
 
@@ -79,9 +80,11 @@ class AppsTab(QWidget):
         self.task = None
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 10, 0, 0)
-        self.info = _lbl(_("Aplikace, které jste nainstalovali. Systémové balíčky se nezobrazují."), "Muted", True)
+        self.info = _lbl(_("Nainstalované programy a aplikace z Microsoft Store. Odinstalaci provede odinstalátor programu.")
+                         if WIN else _("Aplikace, které jste nainstalovali. Systémové balíčky se nezobrazují."), "Muted", True)
         v.addWidget(self.info)
-        self.all_cb = QCheckBox(_("Zobrazit všechny ručně nainstalované balíčky (včetně nástrojů a knihoven)"))
+        self.all_cb = QCheckBox(_("Zobrazit i součásti systému a aktualizace") if WIN else
+                                _("Zobrazit všechny ručně nainstalované balíčky (včetně nástrojů a knihoven)"))
         self.all_cb.toggled.connect(lambda _on: self.load())
         v.addWidget(self.all_cb)
         row = QHBoxLayout()
@@ -98,7 +101,8 @@ class AppsTab(QWidget):
         self.bar.setVisible(False)
         v.addWidget(self.bar)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels([_("Název"), _("Balíček"), _("Verze"), _("Velikost"), _("Popis"), _("Zdroj")])
+        self.tree.setHeaderLabels([_("Název"), _("Balíček"), _("Verze"), _("Velikost"),
+                                   _("Vydavatel") if WIN else _("Popis"), _("Zdroj")])
         self.tree.setAlternatingRowColors(True)
         self.tree.setRootIsDecorated(False)
         self.tree.setUniformRowHeights(True)
@@ -106,7 +110,8 @@ class AppsTab(QWidget):
         for i, m in enumerate(("I", "I", "C", "C", "S", "C")):
             h.setSectionResizeMode(i, {"I": QHeaderView.ResizeMode.Interactive, "C": QHeaderView.ResizeMode.ResizeToContents,
                                        "S": QHeaderView.ResizeMode.Stretch}[m])
-        self.tree.setColumnWidth(0, 220)
+        self.tree.setColumnWidth(0, 320 if WIN else 220)
+        self.tree.setColumnHidden(1, WIN)
         self.tree.setColumnWidth(1, 160)
         v.addWidget(self.tree, 1)
         row2 = QHBoxLayout()
@@ -155,7 +160,7 @@ class AppsTab(QWidget):
             it.setText(2, p["version"])
             it.setText(3, core.human(p["size"]) if p["size"] else "")
             it.setText(4, p["summary"])
-            it.setText(5, p["backend"])
+            it.setText(5, {"windows": "Windows", "store": "Microsoft Store"}.get(p["backend"], p["backend"]))
             it.setTextAlignment(3, right)
             it.setData(0, Qt.ItemDataRole.UserRole, i)
         self.tree.setUpdatesEnabled(True)
@@ -196,7 +201,9 @@ class AppsTab(QWidget):
         if extra:
             msg += "\n\n" + _("Spolu s ním se odstraní i: {l}").format(
                 l=", ".join(extra[:15]) + (" …" if len(extra) > 15 else ""))
-        if pkg["backend"] != "flatpak":
+        if pkg["backend"] == "windows":
+            msg += "\n\n" + _("Otevře se odinstalátor programu. Windows se mohou zeptat na povolení.")
+        elif pkg["backend"] not in ("flatpak", "store"):
             msg += "\n\n" + _("Vyžaduje heslo správce.")
         if QMessageBox.question(self, _("Aplikace"), msg) != QMessageBox.StandardButton.Yes:
             return
@@ -213,7 +220,7 @@ class AppsTab(QWidget):
         ok, out = res
         if ok:
             store.add_history("uninstall", self._pkg["size"], 1, self._pkg["name"])
-            QMessageBox.information(self, _("Aplikace"), _("Odinstalováno: {n}").format(n=self._pkg["name"]))
+            QMessageBox.information(self, _("Aplikace"), _("Odinstalováno: {n}").format(n=self._pkg.get("title") or self._pkg["name"]))
             self.load()
         else:
             QMessageBox.warning(self, _("Aplikace"), _("Odinstalace se nezdařila.") + "\n\n" + out)

@@ -1,4 +1,4 @@
 """Konstanty aplikace."""
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 APP_NAME = "Čistič"
 APP_ID = "cistic"

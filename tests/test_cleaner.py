@@ -1,4 +1,7 @@
 import os, sys, tempfile
+if os.name == "nt":       # linuxové cesty; na Windows by test sáhl na skutečný profil – viz test_windows.py
+    print("OK (jen Linux)")
+    sys.exit()
 h = tempfile.mkdtemp()
 os.environ["HOME"] = h
 for k in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"):

@@ -137,7 +137,7 @@ ARROW_D = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="
 
 def _asset(name, svg):
     """Uloží SVG do dočasné složky (pro url() ve stylu) a vrátí cestu."""
-    d = os.path.join(tempfile.gettempdir(), "cistic-assets-%d" % os.getuid())
+    d = os.path.join(tempfile.gettempdir(), "cistic-assets-%s" % (os.getuid() if hasattr(os, "getuid") else "win"))
     os.makedirs(d, exist_ok=True)
     stem, ext = os.path.splitext(name)
     p = os.path.join(d, "%s-%08x%s" % (stem, zlib.crc32(svg.encode()), ext))
@@ -147,10 +147,13 @@ def _asset(name, svg):
     return p.replace("\\", "/")
 
 
+FONTS = '"Segoe UI Variable Text", "Segoe UI", ' if os.name == "nt" else ""
+
+
 def stylesheet():
     t = T
     return f"""
-* {{ font-family: "Inter", "Noto Sans", "Cantarell", "DejaVu Sans", sans-serif; }}
+* {{ font-family: {FONTS}"Inter", "Noto Sans", "Cantarell", "DejaVu Sans", sans-serif; }}
 QWidget {{ color: {t['text']}; font-size: 13px; }}
 QMainWindow, #Root {{ background: {t['bg']}; }}
 #Sidebar {{ background: {t['side']}; border-right: 1px solid {t['border']}; }}
@@ -168,7 +171,7 @@ QLabel#Version {{ color: {t['muted']}; font-size: 11px; }}
 #Hero {{ border-radius: 18px; border: 1px solid {t['border']};
     background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 {t['surface']}, stop:1 {t['surface2']}); }}
 QPushButton {{ background: {t['surface2']}; border: 1px solid {t['border']}; border-radius: 9px;
-    padding: 8px 16px; font-weight: 600; }}
+    padding: 8px 16px; font-weight: 600; outline: 0; }}
 QPushButton:hover {{ background: {t['hover']}; }}
 QPushButton:pressed {{ background: {t['border']}; }}
 QPushButton:disabled {{ color: {t['muted']}; }}
@@ -181,6 +184,7 @@ QPushButton#Danger:hover {{ background: {lighten(t['danger'], 0.12)}; }}
 QPushButton#Danger:disabled {{ background: {t['border']}; color: {t['muted']}; }}
 QPushButton#Ghost {{ background: transparent; border: none; color: {t['accent']}; padding: 6px 8px; }}
 QPushButton#Ghost:hover {{ background: {t['hover']}; }}
+QTreeWidget QPushButton#Ghost {{ padding: 0 8px; }}
 QPushButton#Nav {{ background: transparent; border: none; border-left: 3px solid transparent; text-align: left;
     padding: 10px 14px; border-radius: 10px; color: {t['muted']}; font-weight: 600; }}
 QPushButton#Nav:hover {{ background: {t['hover']}; color: {t['text']}; }}
@@ -189,6 +193,7 @@ QLineEdit, QComboBox, QSpinBox {{ background: {t['surface2']}; border: 1px solid
     border-radius: 8px; padding: 6px 9px; selection-background-color: {t['accent']}; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border: 1px solid {t['accent']}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
+QComboBox::down-arrow {{ image: url({_asset('arrow-down.svg', ARROW_D.replace('COLOR', t['muted']))}); width: 12px; height: 12px; }}
 QComboBox QAbstractItemView {{ background: {t['surface']}; border: 1px solid {t['border']};
     selection-background-color: {t['hover']}; selection-color: {t['text']}; outline: 0; }}
 QTreeWidget, QListWidget {{ background: {t['surface']}; border: 1px solid {t['border']};

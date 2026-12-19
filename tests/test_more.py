@@ -1,6 +1,9 @@
 import os, sys, tempfile
 h = tempfile.mkdtemp()
 os.environ["HOME"] = h
+NT = os.name == "nt"
+if NT:
+    os.environ.update(USERPROFILE=h, APPDATA=h + "\\Roaming", LOCALAPPDATA=h + "\\Local")
 os.environ["XDG_CONFIG_HOME"] = h + "/.config"
 os.environ["XDG_DATA_HOME"] = h + "/.local/share"
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -18,7 +21,7 @@ def test_store():
     assert store.read_history() == []
 
 
-def test_migrate():
+def linux_migrate():
     import shutil
     shutil.rmtree(store.conf_dir(), ignore_errors=True)
     old = os.path.join(os.path.dirname(store.conf_dir()), "dvojnik")
@@ -54,7 +57,7 @@ def test_cluster():
     assert g == [], g
 
 
-def test_protected():
+def linux_protected():
     f = lambda p, m: core.FileInfo(p, 10, m)
     g = core.Group([f("/orig/a.jpg", 1), f("/copy/a.jpg", 2), f("/x/a.jpg", 3)], 10)
     assert core.auto_select(g, "newest", ("/orig",)) == {"/copy/a.jpg", "/x/a.jpg"}
@@ -62,7 +65,7 @@ def test_protected():
     assert len(core.auto_select(g, "largest")) == 2
 
 
-def test_autostart():
+def linux_autostart():
     sd, ud = tempfile.mkdtemp(), tempfile.mkdtemp()
     open(sd + "/foo.desktop", "w").write("[Desktop Entry]\nType=Application\nName=Foo\nExec=foo\n")
     e = sysmgr.list_autostart(ud, [sd])
@@ -93,7 +96,7 @@ def test_parsers():
     assert q[0]["name"] == "vlc" and q[0]["size"] == int(2.5 * 1024 ** 2) and len(q) == 2
 
 
-def test_misc():
+def linux_misc():
     assert sysmgr.uninstall_cmd(dict(name="vlc", backend="apt"))[-1] == "vlc"
     try:
         sysmgr.uninstall_cmd(dict(name="x; rm -rf /", backend="apt")); assert False
@@ -112,6 +115,6 @@ def test_misc():
 
 
 for n, fn in list(globals().items()):
-    if n.startswith("test_"):
+    if n.startswith("test_") or (not NT and n.startswith("linux_")):
         fn()
 print("OK")

@@ -8,6 +8,9 @@ import time
 import urllib.parse
 from dataclasses import dataclass
 
+from . import winutil
+from .winutil import WIN
+
 CHUNK = 1024 * 1024
 PARTIAL = 64 * 1024
 
@@ -109,12 +112,14 @@ def collect(opts, progress=None, cancelled=lambda: False):
     exts = tuple(e.lower().lstrip(".") for e in opts.extensions)
     seen, out = set(), []
     count = 0
+    sysdirs = winutil.system_dirs() if WIN else ()
     for root in opts.roots:
         root = os.path.abspath(root)
         try:
             root_dev = os.stat(root).st_dev
         except OSError:
             continue
+        devs = {root_dev}
         stack = [root]
         while stack:
             if cancelled():
@@ -128,13 +133,24 @@ def collect(opts, progress=None, cancelled=lambda: False):
                 for e in it:
                     try:
                         name = e.name
-                        if not opts.hidden and name.startswith("."):
+                        if not opts.hidden and (name.startswith(".") or (WIN and e.stat(
+                                follow_symlinks=False).st_file_attributes & winutil.FILE_ATTRIBUTE_HIDDEN)):
                             continue
                         if any(fnmatch.fnmatch(name, m) for m in opts.exclude):
                             continue
-                        if e.is_symlink():
+                        if winutil.entry_is_link(e):
+                            if WIN and opts.follow_mounts and os.path.ismount(e.path):
+                                dev = os.stat(e.path).st_dev
+                                if dev not in devs:         # disk připojený do složky, každý jen jednou
+                                    devs.add(dev)
+                                    stack.append(e.path)
                             continue
                         if e.is_dir(follow_symlinks=False):
+                            if WIN:
+                                # systémové složky se přeskočí – smazání „duplicit“ by rozbilo Windows i programy
+                                if name.lower() not in winutil.SYSTEM_NAMES and winutil.norm(e.path) not in sysdirs:
+                                    stack.append(e.path)
+                                continue
                             if not opts.follow_mounts and e.stat().st_dev != root_dev:
                                 continue
                             stack.append(e.path)
@@ -148,6 +164,13 @@ def collect(opts, progress=None, cancelled=lambda: False):
                         continue
                     if exts and os.path.splitext(name)[1].lower().lstrip(".") not in exts:
                         continue
+                    if WIN:
+                        if winutil.is_cloud_only(st):
+                            continue                        # soubor je jen na OneDrivu, čtení by ho stáhlo
+                        try:
+                            st = os.stat(e.path)            # scandir na Windows nezná číslo souboru (inode)
+                        except OSError:
+                            continue
                     key = (st.st_dev, st.st_ino)
                     if key in seen:
                         continue
@@ -160,6 +183,8 @@ def collect(opts, progress=None, cancelled=lambda: False):
 
 
 def is_protected(path, protected):
+    if WIN:
+        path, protected = winutil.norm(path), [winutil.norm(p) for p in protected]
     return any(path == p or path.startswith(p.rstrip(os.sep) + os.sep) for p in protected)
 
 
@@ -236,7 +261,9 @@ def trash_path():
 
 
 def move_to_trash(path):
-    """Přesun do koše podle specifikace freedesktop.org (home koš)."""
+    """Přesun do koše podle specifikace freedesktop.org (home koš), na Windows do systémového koše."""
+    if WIN:
+        return winutil.recycle(path)
     base = trash_path()
     files_d, info_d = os.path.join(base, "files"), os.path.join(base, "info")
     os.makedirs(files_d, exist_ok=True)

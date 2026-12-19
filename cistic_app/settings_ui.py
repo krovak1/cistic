@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushBut
 from . import core, schedule, store
 from .i18n import tr as _
 from .theme import icon
+from .winutil import WIN, norm
 
 
 def _lbl(text, obj=None, wrap=False):
@@ -121,7 +122,8 @@ class SettingsPage(QWidget):
         l = QVBoxLayout()
         l.setContentsMargins(18, 16, 18, 16)
         l.addWidget(_lbl(_("Plánované čištění"), "H2"))
-        l.addWidget(_lbl(_("Na pozadí vyčistí jen bezpečné položky a pošle oznámení. Používá uživatelský systemd timer."),
+        l.addWidget(_lbl(_("Na pozadí vyčistí jen bezpečné položky a pošle oznámení. Používá Plánovač úloh Windows.") if WIN else
+                         _("Na pozadí vyčistí jen bezpečné položky a pošle oznámení. Používá uživatelský systemd timer."),
                          "Muted", True))
         row = QHBoxLayout()
         self.sched = QCheckBox(_("Pravidelně čistit"))
@@ -205,6 +207,7 @@ class SettingsPage(QWidget):
     def add_excl(self):
         d = QFileDialog.getExistingDirectory(self, _("Vyberte složku"), os.path.expanduser("~"))
         if d:
+            d = os.path.normpath(d)
             lst = store.get("exclude_paths") or []
             if d not in lst:
                 lst.append(d)
@@ -243,7 +246,9 @@ class SettingsPage(QWidget):
         else:
             ok, out = schedule.disable()
         self.sched_note.setText(_("Plán je zapnutý.") if ok and self.sched.isChecked() else
-                                (_("Plán je vypnutý.") if ok else _("Nepodařilo se nastavit systemd timer: {e}").format(e=out)))
+                                (_("Plán je vypnutý.") if ok else (
+                                    _("Nepodařilo se nastavit Plánovač úloh: {e}") if WIN else
+                                    _("Nepodařilo se nastavit systemd timer: {e}")).format(e=out)))
 
     def load_rules(self):
         self.rules.clear()
@@ -257,7 +262,7 @@ class SettingsPage(QWidget):
         if not d:
             return
         home = os.path.expanduser("~")
-        if not os.path.abspath(d).startswith(home + os.sep):
+        if not norm(os.path.abspath(d)).startswith(norm(home) + os.sep):
             QMessageBox.warning(self, _("Nastavení"), _("Pravidlo musí být uvnitř vaší domovské složky."))
             return
         days, ok = QInputDialog.getInt(self, _("Nastavení"), _("Mazat jen soubory starší než (dnů, 0 = všechny):"), 30, 0, 3650)

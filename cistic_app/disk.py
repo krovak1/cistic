@@ -2,7 +2,9 @@
 import heapq
 import os
 
+from . import winutil
 from .i18n import tr as _
+from .winutil import WIN
 
 
 class Node:
@@ -34,15 +36,17 @@ def scan(root, progress=None, cancelled=lambda: False, big=1_000_000, top_n=300)
                 if cancelled():
                     break
                 try:
-                    if e.is_symlink():
+                    if winutil.entry_is_link(e):
                         continue
                     if e.is_dir(follow_symlinks=False):
                         st = e.stat(follow_symlinks=False)
-                        if dev is not None and st.st_dev != dev:
+                        if not WIN and dev is not None and st.st_dev != dev:
                             continue
                         node.children.append(walk(e.path, e.name, node))
                     elif e.is_file(follow_symlinks=False):
                         st = e.stat(follow_symlinks=False)
+                        if WIN and winutil.is_cloud_only(st):
+                            continue                # na disku nezabírá nic
                         size = st.st_blocks * 512 if hasattr(st, "st_blocks") else st.st_size
                         counter[0] += 1
                         if progress and counter[0] % 2000 == 0:

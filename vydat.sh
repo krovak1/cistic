@@ -1,6 +1,6 @@
 #!/bin/bash
 # Čistič – vydání jedním příkazem:
-#   otestuje → připojí složku ke GitHubu → nahraje kód → pošle tag → spustí sestavení DEB, RPM a Arch/Manjaro
+#   otestuje → připojí složku ke GitHubu → nahraje kód → pošle tag → spustí sestavení DEB, RPM, Arch/Manjaro a Windows
 # Použití:  ./vydat.sh            (kód + tag vX.Y.Z z cistic_app/config.py)
 #           ./vydat.sh "zpráva"   (vlastní text commitu)
 set -u

@@ -348,3 +348,7 @@ def uninstall(pkg):
         return r.returncode == 0, (r.stdout + r.stderr)[-1500:]
     except Exception as e:
         return False, str(e)
+
+
+if os.name == "nt":
+    from .sysmgr_win import (backends, list_autostart, list_packages, set_autostart, simulate_remove, uninstall)  # noqa: E402,F401,F811
